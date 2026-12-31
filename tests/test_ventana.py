@@ -1,5 +1,5 @@
 from overlay import medidas as q
-from overlay.tecla import entender
+from overlay.tecla import entender, nombrar
 
 TELE = q.Area(1920, 0, 1280, 672)
 
@@ -32,4 +32,12 @@ def test_menos_jugadores_a_la_vista():
 def test_teclas():
     assert entender("F8") == (0, 0x77)
     assert entender("Ctrl+Alt+b") == (3, 0x42)
-    assert entender("B") is entender("F99") is entender("") is None
+    assert entender("B") == (0, 0x42)
+    assert entender("Shift+NumMas") == (4, 0x6B)
+    assert entender("Raro+B") is entender("F99") is entender("") is entender("Ctrl") is None
+
+
+def test_toda_tecla_tiene_un_nombre_que_se_entiende():
+    for codigo in range(8, 255):
+        nombre = nombrar(codigo)
+        assert not nombre or entender(nombre) == (0, codigo), (codigo, nombre)

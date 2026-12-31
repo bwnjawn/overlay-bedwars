@@ -4,7 +4,8 @@ import os
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import pytest
-from PySide6.QtCore import QPoint, QRect, Qt
+from PySide6.QtCore import QEvent, QPoint, QRect, Qt
+from PySide6.QtGui import QKeyEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication
 
@@ -108,13 +109,24 @@ def test_tecla_ocupada_o_repetida(abrir):
     assert (o.mostrar.nombre, o.copiar.nombre) == ("F8", "F9")
 
 
-@pytest.mark.parametrize("codigo, mods, nombre", [
-    (0x77, (False, False, False), "F8"), (0x71, (True, False, False), "Ctrl+F2"), (0x42, (True, True, False), "Ctrl+Alt+B"),
-    (0x71, (False, False, False), ""), (0x56, (True, False, False), ""), (0x73, (False, True, False), ""), (0x11, (True, False, False), ""),
+@pytest.mark.parametrize("codigo, mods, nombre, avisa", [
+    (0x77, "", "F8", False), (0x42, "ca", "Ctrl+Alt+B", False), (0x2D, "", "Insert", False), (0x61, "", "Num1", False), (0x42, "c", "Ctrl+B", False),
+    (0x71, "", "F2", True), (0x42, "", "B", True), (0x56, "c", "Ctrl+V", True), (0x0D, "", "Enter", True), (0x11, "c", "", True),
 ])
-def test_que_teclas_sirven(codigo, mods, nombre):
-    assert nombre_de_tecla(codigo, *mods)[0] == nombre
+def test_sirve_cualquier_tecla_y_avisa(codigo, mods, nombre, avisa):
+    elegida, aviso = nombre_de_tecla(codigo, "c" in mods, "a" in mods, "s" in mods)
+    assert (elegida, bool(aviso)) == (nombre, avisa)
     assert not nombre or entender(nombre)
+
+
+def test_el_cuadro_toma_tambien_tab_y_enter(abrir):
+    abrir()
+    d = CambiarTeclas("F8", "F9", lambda *a: "")
+    for tecla, codigo, nombre in ((Qt.Key.Key_Tab, 0x09, "Tab"), (Qt.Key.Key_Return, 0x0D, "Enter"), (Qt.Key.Key_Escape, 0x1B, "Esc"), (Qt.Key.Key_B, 0x42, "B")):
+        QApplication.sendEvent(d.copiar, QKeyEvent(QEvent.Type.KeyPress, tecla, Qt.KeyboardModifier.NoModifier, 0, codigo, 0))
+        assert d.copiar.text() == nombre
+    d.accept()
+    assert d.result()
 
 
 def test_la_ayuda_usa_tus_ajustes():

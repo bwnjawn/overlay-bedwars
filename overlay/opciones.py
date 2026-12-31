@@ -1,54 +1,55 @@
 """El menú de los tres puntos, que es el mismo del ícono junto al reloj, y sus ventanas: cambiar teclas y ayuda."""
 from collections.abc import Callable
 
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtGui import QAction, QActionGroup, QKeyEvent
 from PySide6.QtWidgets import QDialog, QDialogButtonBox, QFormLayout, QLabel, QLineEdit, QMenu, QMessageBox
 
 from . import dibujo, monitores
 from .ajustes import ESQUINAS, Ajustes
-from .tecla import Tecla
+from .tecla import Tecla, nombrar
 from .ventana import Ventana
 
 GUIA = "https://github.com/bwnjawn/overlay-bedwars#funciones"
-DEL_JUEGO = {"F1", "F2", "F3", "F4", "F5", "F6", "F7", "F11"}
+DEL_JUEGO = {"F1", "F2", "F3", "F5", "F11", "Esc", "Espacio", "Tab", "T", "E", "Q", "W", "A", "S", "D", *"123456789"}
 
 
 def nombre_de_tecla(codigo: int, ctrl: bool, alt: bool, shift: bool) -> tuple[str, str]:
-    """El nombre para ajustes.json, y por qué no sirve si no sirve. Sin nombre: todavía falta apretar algo."""
-    if 0x70 <= codigo <= 0x87:
-        final, suelta = f"F{codigo - 0x6F}", True
-    elif 0x30 <= codigo <= 0x39 or 0x41 <= codigo <= 0x5A:
-        final, suelta = chr(codigo), False
-    else:
-        return "", ""
-    mods = [nombre for nombre, puesto in (("Ctrl", ctrl), ("Alt", alt), ("Shift", shift)) if puesto]
-    nombre = "+".join([*mods, final])
-    if suelta and not mods and final in DEL_JUEGO:
-        return "", f"{final} la usa Minecraft."
-    if nombre == "Alt+F4":
-        return "", "Alt+F4 cierra programas en Windows."
-    if not suelta and len(mods) < 2:  # Ctrl+V, por ejemplo, dejaría de pegar en todo Windows
-        return "", "Con letras o números usa dos teclas más, como Ctrl+Alt+B."
+    """El nombre para ajustes.json y un aviso, si conviene saber algo. Se puede elegir igual."""
+    final = nombrar(codigo)
+    if not final:
+        return "", "Falta otra tecla: Ctrl, Alt y Shift van acompañadas."
+    nombre = "+".join([*(n for n, puesto in (("Ctrl", ctrl), ("Alt", alt), ("Shift", shift)) if puesto), final])
+    if nombre in DEL_JUEGO:
+        return nombre, f"Ojo: Minecraft suele usar {nombre}. Dejará de funcionar ahí mientras el overlay esté abierto."
+    if not ctrl and not alt and (len(final) == 1 or final in ("Espacio", "Enter", "Borrar")):
+        return nombre, f"Ojo: no podrás escribir con {nombre} en ningún programa, ni en el chat, mientras el overlay esté abierto."
+    if ctrl and not alt and not shift and final in "ACVXZ":
+        return nombre, f"Ojo: {nombre} dejará de funcionar en los demás programas mientras el overlay esté abierto."
     return nombre, ""
 
 
 class CampoTecla(QLineEdit):
     """Muestra la tecla que se aprieta en vez de escribir."""
 
-    def __init__(self, tecla: str, al_fallar: Callable[[str], None]):
+    def __init__(self, tecla: str, al_avisar: Callable[[str], None]):
         super().__init__(tecla)
         self.setReadOnly(True)
-        self._al_fallar = al_fallar
+        self._al_avisar = al_avisar
+
+    def event(self, e):
+        if e.type() == QEvent.Type.KeyPress:  # antes de que Tab cambie de cuadro o Enter guarde
+            self.keyPressEvent(e)
+            e.accept()
+            return True
+        return super().event(e)
 
     def keyPressEvent(self, e: QKeyEvent):
-        if e.key() in (Qt.Key.Key_Escape, Qt.Key.Key_Tab, Qt.Key.Key_Backtab, Qt.Key.Key_Return, Qt.Key.Key_Enter):
-            return super().keyPressEvent(e)
         m = e.modifiers()
-        nombre, problema = nombre_de_tecla(e.nativeVirtualKey(), bool(m & Qt.KeyboardModifier.ControlModifier), bool(m & Qt.KeyboardModifier.AltModifier), bool(m & Qt.KeyboardModifier.ShiftModifier))
+        nombre, aviso = nombre_de_tecla(e.nativeVirtualKey(), bool(m & Qt.KeyboardModifier.ControlModifier), bool(m & Qt.KeyboardModifier.AltModifier), bool(m & Qt.KeyboardModifier.ShiftModifier))
         if nombre:
             self.setText(nombre)
-        self._al_fallar(problema)
+        self._al_avisar(aviso)
 
 
 class CambiarTeclas(QDialog):
@@ -60,6 +61,7 @@ class CambiarTeclas(QDialog):
         self.problema = QLabel()
         self.problema.setStyleSheet("color: #d03030")
         self.problema.setWordWrap(True)
+        self.problema.setMinimumHeight(self.problema.fontMetrics().lineSpacing() * 3)
         self.mostrar, self.copiar = CampoTecla(mostrar, self.problema.setText), CampoTecla(copiar, self.problema.setText)
         botones = QDialogButtonBox()
         botones.addButton("Guardar", QDialogButtonBox.ButtonRole.AcceptRole)
@@ -67,7 +69,7 @@ class CambiarTeclas(QDialog):
         botones.accepted.connect(self.accept)
         botones.rejected.connect(self.reject)
         filas = QFormLayout(self)
-        filas.addRow(QLabel("Haz clic en un cuadro y aprieta la tecla nueva."))
+        filas.addRow(QLabel("Haz clic en un cuadro y aprieta la tecla que quieras.\nTambién puede ser una combinación, como Ctrl+B."))
         filas.addRow("Mostrar u ocultar:", self.mostrar)
         filas.addRow("Copiar a los 3 de arriba:", self.copiar)
         filas.addRow(self.problema)
@@ -145,7 +147,7 @@ class Opciones:
         if malas:
             self.mostrar.cambiar(antes[0])
             self.copiar.cambiar(antes[1])
-            return f"{' y '.join(malas)}: ya la usa otro programa. Elige otra."
+            return f"{' y '.join(malas)}: Windows u otro programa ya la usa. Elige otra."
         return ""
 
     def cambiar_teclas(self):

@@ -137,7 +137,9 @@ Si conectas un segundo monitor, se pasa solo a ese.
 
 ### Cambiar las teclas
 
-Botón **⋮** → **Cambiar teclas**. Haz clic en un cuadro, aprieta la tecla nueva y guarda. Sirven las F, o combinaciones como Ctrl+Alt+B. No deja elegir las que usa Minecraft.
+Botón **⋮** → **Cambiar teclas**. Haz clic en un cuadro, aprieta **la tecla que quieras** y guarda. Sirve cualquiera del teclado, sola o combinada con Ctrl, Alt o Shift.
+
+Mientras el overlay está abierto, esa tecla deja de funcionar en los demás programas, incluido el juego. Si eliges una que se usa mucho, te avisa. Las que Windows u otro programa ya tienen tomadas, como F12, no se pueden usar.
 
 ### Otros ajustes
 
