@@ -224,9 +224,11 @@ Los avisos y errores quedan en `overlay.log`. Para verlos en el momento, cierra 
 - Una clave nunca va escrita en `web.py`. Va en un archivo `.env`, que Git ya ignora. El programa todavía no lo lee: habría que agregarlo.
 - Si usa una librería nueva, como `requests`, hay que sumarla a `requirements.txt`.
 
-## Lo que se agregará después
+## Pruebas
 
-| Qué | Dónde | ¿Afecta a `web.py`? |
-|---|---|---|
-| Guardar las stats en el PC, con su fecha | Un archivo nuevo, usado por `consultas.py` | No: seguirá devolviendo `Stats` |
-| Enviar a la papelera las capturas leídas | `capturas.py` | No |
+```powershell
+.venv\Scripts\python -m pip install pytest
+.venv\Scripts\python -m pytest
+```
+
+No usan internet ni tus registros, y todos los nicks son inventados. Para ver la ventana sin entrar a jugar: `.\abrir.bat --ejemplo`.
