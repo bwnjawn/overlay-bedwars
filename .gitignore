@@ -1,0 +1,17 @@
+# Programas y pruebas
+.venv/
+__pycache__/
+.pytest_cache/
+.perfil_chrome/
+
+# Privado: nunca se sube
+ajustes.json
+*.log
+*.log.gz
+*.db
+*.db-*
+.env
+.env.*
+/capturas/
+/data/
+*.log.*
