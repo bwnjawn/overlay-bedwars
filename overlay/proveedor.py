@@ -1,9 +1,10 @@
 """De dónde salen las stats. Aquí se conecta la parte de la web.
 
 Para usar datos reales, crea una clase con un método buscar(nick) y devuélvela en crear_proveedor().
-buscar corre en su propio hilo, un nick a la vez, así que puede demorar. Tiene tres respuestas posibles:
+buscar corre en su propio hilo, un nick a la vez, así que puede demorar. Tiene cuatro respuestas posibles:
     return Stats(...)      lo encontró
-    return None            el jugador no existe o no tiene datos
+    return None            es seguro que no tiene datos
+    raise NoEncontrado()   dice que no existe, pero puede ser un error: se pregunta de nuevo más tarde
     raise Reintentar(60)   falló: volver a intentar en 60 segundos
 """
 import random
@@ -27,6 +28,10 @@ class Reintentar(Exception):
     def __init__(self, segundos: float):
         super().__init__(f"reintentar en {segundos} s")
         self.segundos = segundos
+
+
+class NoEncontrado(Exception):
+    """La web da "no existe" también a jugadores que sí existen, cuando recibe muchas preguntas seguidas."""
 
 
 class Proveedor(Protocol):
@@ -55,5 +60,7 @@ class Inventado:
 
 
 def crear_proveedor() -> Proveedor:
+    from . import monitores
     from .web import Web
-    return Web()
+    tele = monitores.segundo(completo=True)
+    return Web(posicion=(tele.x(), tele.y()) if tele else None)

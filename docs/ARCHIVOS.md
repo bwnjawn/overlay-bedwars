@@ -20,6 +20,7 @@ STATS     web.py → proveedor.py → consultas.py ─────────�
 
 ```
 overlay-bedwars/
+├── instalar.bat           prepara todo la primera vez
 ├── abrir.bat              abre el programa
 ├── crear-acceso.ps1       pone un acceso directo en el escritorio
 ├── README.md              cómo instalarlo y usarlo
@@ -54,6 +55,7 @@ overlay-bedwars/
 │   ├── ventana.py         la ventana y el mouse
 │   ├── dibujo.py          cómo se ve
 │   ├── medidas.py         cuentas de tamaño y posición
+│   ├── monitores.py       cuál es el segundo monitor
 │   ├── tecla.py           F8
 │   ├── ajustes.py         lee y guarda ajustes.json
 │   ├── ejemplo.py         una sala inventada para probar
@@ -89,7 +91,7 @@ También verás `.venv/`, con Python y las librerías, y carpetas `__pycache__/`
 | Archivo | Para qué sirve | Importa | Entrega | ¿Relación con `web.py`? |
 |---|---|---|---|---|
 | `proveedor.py` | Define qué son unas stats y elige de dónde salen. Hoy usa `Web`; `Inventado` queda para `--ejemplo` | `web` | `Stats`, `Reintentar`, `Proveedor`, `Inventado`, `crear_proveedor` | **Directa: es el único que se conecta con él** |
-| `consultas.py` | Pide un nick a la vez, en un hilo aparte. Si no hubo datos, insiste a los 5 minutos | `proveedor`, `guardadas` | `Consultas` | **Es quien llama a tu `buscar(nick)`** |
+| `consultas.py` | Pide un nick a la vez, en un hilo aparte. Si la web dice "no existe", espera e insiste | `proveedor`, `guardadas` | `Consultas` | **Es quien llama a tu `buscar(nick)`** |
 | `guardadas.py` | Guarda en `data/bedwars_stats.db` las stats encontradas, con su fecha | `proveedor` | `Guardadas` | Indirecta: guarda lo que devuelve |
 
 ### Unir y mostrar
@@ -112,7 +114,7 @@ Está separado de `proveedor.py` para que, si la web cambia, solo se toque ese a
 ### Lo que importa
 
 ```python
-from .proveedor import Reintentar, Stats
+from .proveedor import NoEncontrado, Reintentar, Stats
 ```
 
 Nada más del proyecto. No necesita saber de la sala, la ventana ni las capturas.
@@ -128,12 +130,13 @@ Una clase, `Web`, con dos cosas:
 
 ### Lo que recibe y lo que devuelve
 
-`nick` llega como texto, con las mismas mayúsculas que en el juego. Hay tres respuestas posibles:
+`nick` llega como texto, con las mismas mayúsculas que en el juego. Hay cuatro respuestas posibles:
 
 | Situación | Qué hacer | Qué se ve |
 |---|---|---|
 | Lo encontró | `return Stats(...)` | Sus números |
-| No existe o no tiene datos | `return None` | "Sin datos" |
+| Es seguro que no tiene datos | `return None` | "Sin datos" |
+| La web dice que no existe (404) | `raise NoEncontrado` | "Buscando...", y "Sin datos" al tercer intento |
 | Falló o hay que esperar | `raise Reintentar(60)` | "Buscando...", y vuelve a intentar en 60 segundos |
 
 Los campos de `Stats`:
@@ -153,7 +156,7 @@ No es el archivo real, solo muestra la forma:
 
 ```python
 """Trae las stats de un jugador desde la web."""
-from .proveedor import Reintentar, Stats
+from .proveedor import NoEncontrado, Reintentar, Stats
 
 
 def dividir(a, b):

@@ -10,14 +10,18 @@ Muestra en el segundo monitor qué rivales de tu sala son más peligrosos. Lee e
 
 ## Instalar y abrir
 
-Necesita Windows, Python 3.12 o más nuevo y dos monitores.
+Necesita Windows, dos monitores, Google Chrome y Minecraft 1.8, normal o con Lunar Client.
 
-```powershell
-python -m venv .venv
-.venv\Scripts\python -m pip install -r requirements.txt
-```
+1. Instala [Python](https://www.python.org/downloads/) 3.12 o más nuevo. Al instalarlo, marca "Add python.exe to PATH".
+2. Descarga el proyecto (**Code → Download ZIP**) y descomprímelo en una carpeta fija, como Documentos.
+3. Doble clic en `instalar.bat`. Deja "Overlay BedWars" en el escritorio.
+4. Ábrelo desde ahí. La primera vez que busque stats se abrirá Chrome, y puede pedirte una verificación.
 
-Después, doble clic en `abrir.bat`, o crea un acceso directo en el escritorio con `powershell -ExecutionPolicy Bypass -File crear-acceso.ps1`. Para verla con una sala de ejemplo, sin entrar a jugar: `.\abrir.bat --ejemplo`.
+Si Windows advierte que el archivo viene de internet: "Más información → Ejecutar de todas formas". Si mueves la carpeta, abre `instalar.bat` otra vez. Para desinstalar, borra la carpeta y el acceso directo.
+
+No compartas tu carpeta comprimida: ahí quedan tus registros y tu sesión de Chrome. Comparte el enlace del repositorio.
+
+Para verla con una sala de ejemplo, sin entrar a jugar: `.\abrir.bat --ejemplo`.
 
 ## Usar la ventana
 
@@ -45,7 +49,7 @@ El chat no nombra a quienes ya estaban cuando entraste. Para tenerlos a todos, m
 
 Si arriba dice "Pausa", falló la última búsqueda. Se reintenta sola; el motivo queda en `overlay.log`.
 
-Si alguien sale "Sin datos", se vuelve a preguntar por él a los 5 minutos, hasta 3 veces en total: la web a veces dice por error que no existe.
+La web dice "no existe" de jugadores que sí existen cuando recibe muchas preguntas seguidas. Por eso, tras dos seguidos, se espera 30 segundos (arriba dice "Pausa") y se sigue. "Sin datos" aparece recién al tercer intento con el mismo jugador, o si su perfil no tiene BedWars.
 
 El rango y el nivel nunca se inventan: si no se conocen, se muestra solo el nick, en gris.
 
@@ -89,7 +93,7 @@ latest.log → registro.py → mensajes.py → sala.py ┐
 
 ### Conectar otra fuente de datos
 
-Una clase con `buscar(nick)` y tres respuestas posibles:
+Una clase con `buscar(nick)` y cuatro respuestas posibles:
 
 ```python
 class MiProveedor:
@@ -98,7 +102,8 @@ class MiProveedor:
     def buscar(self, nick):
         ...
         return Stats(fkdr=2.4, kdr=1.5, victorias=0.41, nivel=87, rango="Jup")
-        # return None             no existe o no tiene datos
+        # return None             es seguro que no tiene datos
+        # raise NoEncontrado()    dice que no existe, pero puede ser un error
         # raise Reintentar(60)    falló: intentar de nuevo en 60 segundos
 ```
 
@@ -117,7 +122,6 @@ El chat no nombra a quienes ya estaban en la sala, así que sin usar F2 la lista
 
 ## Falta
 
-- Confirmar por qué la web a veces responde que un jugador no existe.
 - Probar la lectura de Tab con más capturas reales. Hasta ahora, solo con escala de interfaz 2 y un paquete.
 
 Descartado: agrupar rivales por equipo, porque el registro casi no lo dice, y mostrarla encima del juego.

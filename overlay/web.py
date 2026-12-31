@@ -12,7 +12,7 @@ import urllib.parse
 from html.parser import HTMLParser
 from pathlib import Path
 
-from .proveedor import Reintentar, Stats
+from .proveedor import NoEncontrado, Reintentar, Stats
 
 URL_BASE = "https://stats.universocraft.com"
 DOMINIO = "stats.universocraft.com"
@@ -369,12 +369,14 @@ class _ClienteCDP:
         pausa: float,
         timeout: float,
         auto_abrir: bool,
+        posicion: tuple[int, int] | None = None,
     ):
         self.cdp_url = cdp_url
         self.perfil_dir = perfil_dir
         self.pausa = pausa
         self.timeout = timeout
         self.auto_abrir = auto_abrir
+        self.posicion = posicion
 
         self._ultima = 0.0
         self._ultimo_reload_cf = 0.0
@@ -408,7 +410,7 @@ class _ClienteCDP:
                 chrome,
                 f"--remote-debugging-port={puerto}",
                 f"--user-data-dir={self.perfil_dir}",
-                "--window-position=1920,0",
+                *([f"--window-position={self.posicion[0]},{self.posicion[1]}"] if self.posicion else []),
                 url_inicial,
             ],
             stdin=subprocess.DEVNULL,
@@ -504,7 +506,8 @@ class _ClienteCDP:
         retry_after = res.get("retryAfter")
 
         if status == 404:
-            return _sin_datos(ruta, "la web respondió 404, no encontrado")
+            logging.warning("La web respondió 404 para %s; puede ser falso", ruta)
+            raise NoEncontrado
         if status == 429:
             espera = _segundos_espera(retry_after)
             logging.warning("Límite de consultas (429) para %s; esperando %s s", nick_limpio, espera)
@@ -532,12 +535,14 @@ class Web:
         cdp_url: str = CDP_URL_DEFECTO,
         perfil_dir: str | Path | None = None,
         auto_abrir: bool = True,
+        posicion: tuple[int, int] | None = None,  # dónde abrir Chrome
     ):
         self.pausa = pausa
         self.timeout = timeout
         self.cdp_url = cdp_url
         self.perfil_dir = Path(perfil_dir) if perfil_dir else PERFIL_DEFECTO
         self.auto_abrir = auto_abrir
+        self.posicion = posicion
 
         self._lock = threading.Lock()
         self._cola: queue.Queue[tuple[str, queue.Queue] | None] | None = None
@@ -550,6 +555,7 @@ class Web:
             pausa=self.pausa,
             timeout=self.timeout,
             auto_abrir=self.auto_abrir,
+            posicion=self.posicion,
         )
         try:
             while True:

@@ -1,4 +1,5 @@
 # Pone "Overlay BedWars" en el escritorio. Se puede ejecutar de nuevo si mueves la carpeta.
+$ErrorActionPreference = "Stop"
 $escritorio = [Environment]::GetFolderPath('Desktop')
 $acceso = (New-Object -ComObject WScript.Shell).CreateShortcut("$escritorio\Overlay BedWars.lnk")
 $acceso.TargetPath = "$PSScriptRoot\.venv\Scripts\pythonw.exe"

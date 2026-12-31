@@ -9,7 +9,7 @@ from overlay import mensajes as m
 from overlay.ajustes import Ajustes
 from overlay.consultas import Consultas
 from overlay.motor import Jugador, Motor, antiguedad, ordenar
-from overlay.proveedor import Inventado, Reintentar, Stats
+from overlay.proveedor import Inventado, NoEncontrado, Reintentar, Stats
 from overlay.registro import Registro
 from overlay.sala import ESPERA, FIN, JUEGO, NADA, Sala
 
@@ -171,18 +171,49 @@ def test_no_repite_y_olvida_la_sala_anterior():
     assert p.pedidos == ["Ana", "Nadie"]
 
 
-@pytest.mark.parametrize("espera, pedidos", [(300, 1), (0, 3)])
-def test_vuelve_a_preguntar_por_quien_no_tenia_datos(monkeypatch, espera, pedidos):
-    monkeypatch.setattr("overlay.consultas.REVISAR_SIN_DATOS", espera)
-    p = DePrueba()
-    p.seguir.set()
+class ConLimite:
+    """Como la web: contesta bien a unos pocos seguidos y a los demás les dice que no existen, hasta que se espera."""
+    inventado = False
+
+    def __init__(self, limite, espera):
+        self.limite, self.espera, self.pedidos, self.van, self.ultimo = limite, espera, [], 0, 0.0
+
+    def buscar(self, nick):
+        ahora = time.monotonic()
+        self.van = 1 if ahora - self.ultimo > self.espera else self.van + 1
+        self.ultimo = ahora
+        self.pedidos.append(nick)
+        if self.van > self.limite or nick == "NoExiste":
+            raise NoEncontrado
+        return Stats(2, 1, 0.5)
+
+
+def test_los_no_existe_falsos_se_vuelven_a_pedir_solos(monkeypatch):
+    monkeypatch.setattr("overlay.consultas.ESPERA_POR_DUDA", 0.1)
+    p = ConLimite(5, 0.05)
     c = Consultas(p, lambda: None)
     c.empezar()
-    for _ in range(5):
-        c.pedir(["Nadie"])
-        esperar(lambda: not c.buscando("Nadie"))
+    nicks = [f"Jugador{i}" for i in range(15)] + ["NoExiste"]
+    c.pedir(nicks)
+    esperar(lambda: not any(map(c.buscando, nicks)))
     c.cerrar()
-    assert len(p.pedidos) == pedidos
+    assert [n for n in nicks if c.respuesta(n) is None] == ["NoExiste"]
+    assert p.pedidos.count("NoExiste") == 3 and len(p.pedidos) < 30
+
+
+def test_a_quien_se_rindio_le_vuelve_a_preguntar_mas_tarde(monkeypatch):
+    monkeypatch.setattr("overlay.consultas.ESPERA_POR_DUDA", 0)
+    p = ConLimite(5, 9)
+    c = Consultas(p, lambda: None)
+    c.empezar()
+    for _ in range(2):
+        c.pedir(["NoExiste"])
+        esperar(lambda: not c.buscando("NoExiste"))
+        assert len(p.pedidos) == 3
+    c._rendidos["NoExiste"] = 0
+    c.pedir(["NoExiste"])
+    esperar(lambda: len(p.pedidos) == 6)
+    c.cerrar()
 
 
 def test_distingue_buscando_de_sin_datos():

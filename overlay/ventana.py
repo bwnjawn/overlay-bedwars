@@ -3,7 +3,7 @@ from PySide6.QtCore import QPoint, QPropertyAnimation, QEasingCurve, QRect, QRec
 from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
-from . import dibujo, medidas
+from . import dibujo, medidas, monitores
 from .ajustes import Ajustes
 from .medidas import AIRE, Area
 from .motor import Foto, Jugador
@@ -68,12 +68,8 @@ class Ventana(QWidget):
 
     def area(self) -> Area | None:
         """El segundo monitor. Con uno solo no hay dónde mostrarla: el principal es el del juego."""
-        principal = QGuiApplication.primaryScreen()
-        for pantalla in QGuiApplication.screens():
-            if pantalla is not principal and not pantalla.geometry().intersects(principal.geometry()):
-                g = pantalla.availableGeometry()
-                return Area(g.x(), g.y(), g.width(), g.height())
-        return None
+        g = monitores.segundo()
+        return Area(g.x(), g.y(), g.width(), g.height()) if g else None
 
     # Tamaño y lugar
 
