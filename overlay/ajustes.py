@@ -12,6 +12,7 @@ _escritor = ThreadPoolExecutor(1, "ajustes")  # la ventana nunca espera al disco
 @dataclass
 class Ajustes:
     tecla: str = "F8"
+    tecla_copiar: str = "F9"
     fkdr_alto: float = 3.0
     fkdr_medio: float = 1.2
     opacidad: float = 0.95
@@ -22,6 +23,14 @@ class Ajustes:
     ancho: float = 560
     alto: float = 0  # 0: lo que ocupe la lista
     minimizada: bool = False
+    # Con un solo monitor, sobre el juego.
+    un_monitor: str = "preguntar"  # o "si" o "no"
+    encima_esquina: str = "arriba-izquierda"
+    encima_tamano: float = 0.7
+    encima_ancho: float = 560
+    encima_alto: float = 0
+    encima_opacidad: float = 0.75
+    encima_minimizada: bool = True
 
     @classmethod
     def leer(cls, ruta: Path = RUTA) -> "Ajustes":
@@ -37,8 +46,9 @@ class Ajustes:
             valor, normal = guardado.get(campo.name), getattr(propio, campo.name)
             if isinstance(valor, (int, float) if isinstance(normal, float | int) and not isinstance(normal, bool) else type(normal)) and isinstance(valor, bool) == isinstance(normal, bool):
                 setattr(propio, campo.name, valor)
-        if propio.esquina not in ESQUINAS:
-            propio.esquina = cls.esquina
+        for campo in ("esquina", "encima_esquina"):
+            if getattr(propio, campo) not in ESQUINAS:
+                setattr(propio, campo, getattr(cls, campo))
         return propio
 
     def guardar(self, ruta: Path = RUTA):

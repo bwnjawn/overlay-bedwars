@@ -32,6 +32,7 @@ class Vista:
     opacidad: float = 1
     fkdr_alto: float = 3.0
     fkdr_medio: float = 1.2
+    con_mouse: bool = True  # sin él no hay botones ni de dónde tomarla
 
 
 def filas_visibles(foto: Foto, minimizada: bool) -> tuple[Jugador, ...]:
@@ -68,7 +69,7 @@ def para_chat(jugadores: list[Jugador]) -> str:
 
 def botones(ancho: float) -> dict[str, QRectF]:
     y = (ENCABEZADO - BOTON) / 2
-    return {"cerrar": QRectF(ancho - 14 - BOTON, y, BOTON, BOTON), "minimizar": QRectF(ancho - 22 - 2 * BOTON, y, BOTON, BOTON)}
+    return {que: QRectF(ancho - 14 - BOTON - i * (BOTON + 8), y, BOTON, BOTON) for i, que in enumerate(("cerrar", "minimizar", "menu"))}
 
 
 def letra(tamano: int) -> QFont:
@@ -130,15 +131,17 @@ def _texto(p, x, y, ancho, alto, texto, tamano, color, derecha=False) -> float:
 
 
 def _encabezado(p, v: Vista):
-    p.setPen(Qt.PenStyle.NoPen)
-    p.setBrush(QColor(GRIS))
-    for x in (18, 24):
-        for y in (18, 24, 30):
-            p.drawEllipse(QPointF(x, y), 1.7, 1.7)
-    x = 42 + _texto(p, 42, 0, 100, ENCABEZADO, "Bed", 20, DORADO)
+    inicio, lugares, fin = 18, {}, v.ancho - 14
+    if v.con_mouse:
+        inicio, lugares = 42, botones(v.ancho)
+        fin = lugares["menu"].left() - 14
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QColor(GRIS))
+        for x in (18, 24):
+            for y in (18, 24, 30):
+                p.drawEllipse(QPointF(x, y), 1.7, 1.7)
+    x = inicio + _texto(p, inicio, 0, 100, ENCABEZADO, "Bed", 20, DORADO)
     x += _texto(p, x, 0, 100, ENCABEZADO, "Wars", 20, CELESTE)
-    lugares = botones(v.ancho)
-    fin = lugares["minimizar"].left() - 14
     if v.foto.en_sala:
         contador = f"{v.foto.jugadores}/{v.foto.cupo}"
         ancho = QFontMetricsF(letra(16)).horizontalAdvance(contador)
@@ -161,6 +164,11 @@ def _encabezado(p, v: Vista):
         if que == "cerrar":
             p.drawLine(c + QPointF(-4.5, -4.5), c + QPointF(4.5, 4.5))
             p.drawLine(c + QPointF(4.5, -4.5), c + QPointF(-4.5, 4.5))
+        elif que == "menu":
+            p.setPen(Qt.PenStyle.NoPen)
+            p.setBrush(QColor(BLANCO))
+            for dy in (-7, 0, 7):
+                p.drawEllipse(c + QPointF(0, dy), 2, 2)
         elif v.minimizada:
             p.drawRect(QRectF(c.x() - 5, c.y() - 5, 10, 10))
         else:

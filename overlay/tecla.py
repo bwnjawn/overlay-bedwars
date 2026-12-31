@@ -1,4 +1,4 @@
-"""La tecla que muestra u oculta la ventana aunque estés dentro del juego. No envía teclas: solo escucha esa."""
+"""Las teclas del overlay, que funcionan aunque estés dentro del juego. No envía teclas: solo escucha esas."""
 import ctypes
 from collections.abc import Callable
 from ctypes import wintypes
@@ -24,19 +24,30 @@ def entender(tecla: str) -> tuple[int, int] | None:
 
 
 class Tecla(QAbstractNativeEventFilter):
-    def __init__(self, tecla: str, al_pulsar: Callable[[], None]):
+    def __init__(self, tecla: str, al_pulsar: Callable[[], None], numero: int = 1):
+        """numero: distinto para cada tecla del programa."""
         super().__init__()
-        self._al_pulsar = al_pulsar
-        codigo = entender(tecla)
-        self.funciona = bool(codigo and ctypes.windll.user32.RegisterHotKey(None, 1, codigo[0] | SIN_REPETIR, codigo[1]))
+        self.nombre, self._codigo = tecla, entender(tecla)
+        self._al_pulsar, self._numero = al_pulsar, numero
+        self.funciona = False
+
+    def tomar(self):
+        """Desde aquí la recibe el overlay y no el juego."""
+        if self._codigo and not self.funciona:
+            self.funciona = bool(ctypes.windll.user32.RegisterHotKey(None, self._numero, self._codigo[0] | SIN_REPETIR, self._codigo[1]))
+
+    def cambiar(self, tecla: str):
+        self.soltar()
+        self.nombre, self._codigo = tecla, entender(tecla)
 
     def soltar(self):
         if self.funciona:
-            ctypes.windll.user32.UnregisterHotKey(None, 1)
+            ctypes.windll.user32.UnregisterHotKey(None, self._numero)
+            self.funciona = False
 
     def nativeEventFilter(self, _tipo, mensaje):
         msg = wintypes.MSG.from_address(int(mensaje))
-        if msg.message == WM_HOTKEY and msg.wParam == 1:
+        if msg.message == WM_HOTKEY and msg.wParam == self._numero:
             self._al_pulsar()
             return True, 0
         return False, 0

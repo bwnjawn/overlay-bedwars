@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 MARGEN = 16  # entre la tarjeta y el borde del monitor
 AIRE = 12  # alrededor de la tarjeta, para tomar los bordes con el mouse
-ANCHO_MINIMO, ANCHO_MAXIMO = 430, 820
+ANCHO_MINIMO, ANCHO_MAXIMO = 470, 820
 TAMANO_MINIMO, TAMANO_MAXIMO = 0.55, 1.8
 FILAS_MINIMAS = 3 * 44
 

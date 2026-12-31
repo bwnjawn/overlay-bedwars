@@ -55,8 +55,10 @@ overlay-bedwars/
 │   ├── ventana.py         la ventana y el mouse
 │   ├── dibujo.py          cómo se ve
 │   ├── medidas.py         cuentas de tamaño y posición
-│   ├── monitores.py       cuál es el segundo monitor
-│   ├── tecla.py           F8
+│   ├── monitores.py       cuál es el monitor del juego y cuál el segundo
+│   ├── encima.py          con un monitor: quedar sobre el juego y dejar pasar el mouse
+│   ├── opciones.py        el menú de los tres puntos, cambiar teclas y ayuda
+│   ├── tecla.py           F8 y F9
 │   ├── ajustes.py         lee y guarda ajustes.json
 │   ├── ejemplo.py         una sala inventada para probar
 │   ├── isla.ico           el ícono del acceso directo, de la ventana y de junto al reloj (dibujos: docs/icono.svg y docs/icono-chico.svg)

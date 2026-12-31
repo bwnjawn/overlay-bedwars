@@ -1,15 +1,22 @@
-"""La ventana: siempre en el segundo monitor, pegada a una esquina, sin quitarle el teclado al juego."""
+"""La ventana: en el segundo monitor, pegada a una esquina, sin quitarle el teclado al juego.
+
+Con un solo monitor, y si se eligió, va sobre el juego. Mientras juegas, el mouse la atraviesa.
+"""
+from dataclasses import replace
+
 from PySide6.QtCore import QPoint, QPropertyAnimation, QEasingCurve, QRect, QRectF, Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPen
 from PySide6.QtWidgets import QWidget
 
-from . import dibujo, medidas, monitores
+from . import dibujo, encima, medidas, monitores
 from .ajustes import Ajustes
 from .medidas import AIRE, Area
 from .motor import Foto, Jugador
 
 UMBRAL = 4  # menos movimiento que esto es un clic
 MOSTRAR_COPIADO = 2500  # milisegundos
+MIRAR_EL_JUEGO = 250  # milisegundos
+BOTONES = ("cerrar", "minimizar", "menu")
 PEORES = 3  # a cuántos copia el clic derecho
 FLOTAR = Qt.WindowType.FramelessWindowHint | Qt.WindowType.WindowStaysOnTopHint | Qt.WindowType.Tool | Qt.WindowType.WindowDoesNotAcceptFocus
 
@@ -32,6 +39,7 @@ class Sombra(QWidget):
 
 class Ventana(QWidget):
     salir = Signal()  # tocaron la X
+    pidio_menu = Signal(QPoint)  # tocaron los tres puntos; dónde abrirlo
 
     def __init__(self, ajustes: Ajustes):
         super().__init__(None, FLOTAR)
@@ -42,12 +50,16 @@ class Ventana(QWidget):
         self.ajustes = ajustes
         self.foto = Foto()
         self.quiere_verse = True
+        self.sobre_el_juego = False  # está en el monitor del juego
+        self.atraviesa = False  # además, estás jugando
         self._corrido = 0.0
         self._encima = ""
         self._sobre = ""  # el nick bajo el mouse
         self._copiados: tuple[str, ...] = ()
         self._borrar_copiado = QTimer(self, singleShot=True, interval=MOSTRAR_COPIADO)
         self._borrar_copiado.timeout.connect(lambda: self._marcar_copiados(()))
+        self._mirar = QTimer(self, interval=MIRAR_EL_JUEGO)
+        self._mirar.timeout.connect(self._mirar_el_juego)
         self._toma = None  # lo que se está arrastrando
         self._sombra = Sombra()
         self._animacion = QPropertyAnimation(self, b"pos", self)
@@ -66,19 +78,52 @@ class Ventana(QWidget):
             pantalla.availableGeometryChanged.connect(self.acomodar, Qt.ConnectionType.UniqueConnection)
         self.acomodar()
 
+    @property
+    def _a(self) -> Ajustes:
+        """Los que valen donde está ahora."""
+        a = self.ajustes
+        if not self.sobre_el_juego:
+            return a
+        return replace(a, esquina=a.encima_esquina, tamano=a.encima_tamano, ancho=a.encima_ancho, alto=a.encima_alto, minimizada=a.encima_minimizada, opacidad=a.encima_opacidad)
+
+    def _poner(self, **ajustes):
+        """Cambia los de donde está ahora. Los del otro lugar quedan como estaban."""
+        for nombre, valor in ajustes.items():
+            setattr(self.ajustes, "encima_" + nombre if self.sobre_el_juego else nombre, valor)
+
+    def _elegir_monitor(self):
+        sobre = self.ajustes.un_monitor == "si" and monitores.segundo() is None
+        if sobre != self.sobre_el_juego:
+            self._soltar_todo()
+            self._encima = self._sobre = ""
+            self.sobre_el_juego = sobre
+            self._mirar.start() if sobre else self._mirar.stop()
+            self._mirar_el_juego()
+
+    def _mirar_el_juego(self):
+        jugando = self.sobre_el_juego and encima.juego_al_frente()
+        if jugando != self.atraviesa:
+            self.atraviesa = jugando
+            self._encima = self._sobre = ""
+            encima.atravesar(int(self.winId()), jugando)
+            self._soltar_todo()
+            self.acomodar()
+        if jugando and self.isVisible():
+            encima.subir(int(self.winId()))
+
     def area(self) -> Area | None:
-        """El segundo monitor. Con uno solo no hay dónde mostrarla: el principal es el del juego."""
-        g = monitores.segundo()
+        """El segundo monitor. El del juego, solo si se eligió y no hay otro."""
+        g = monitores.principal() if self.sobre_el_juego else monitores.segundo()
         return Area(g.x(), g.y(), g.width(), g.height()) if g else None
 
     # Tamaño y lugar
 
     def _fijo(self) -> float:
-        return dibujo.alto_fijo(self.foto, self.ajustes.minimizada)
+        return dibujo.alto_fijo(self.foto, self._a.minimizada)
 
     def _medidas(self, area: Area) -> tuple[float, float, float]:
         """Tamaño, ancho y alto de la tarjeta, con lo que cabe ahora en el monitor."""
-        a, mini = self.ajustes, self.ajustes.minimizada
+        a, mini = self._a, self._a.minimizada
         ancho = medidas.limitar(a.ancho, medidas.ANCHO_MINIMO, medidas.ANCHO_MAXIMO)
         tamano = medidas.tamano_valido(a.tamano, ancho, self._fijo(), area)
         pedido = 0 if mini or not self.foto.en_sala else a.alto
@@ -90,13 +135,14 @@ class Ventana(QWidget):
         return QRect(round(x) - AIRE, round(y) - AIRE, round(ancho * tamano) + 2 * AIRE, round(alto * tamano) + 2 * AIRE)
 
     def acomodar(self, *_, deslizar: bool = False):
+        self._elegir_monitor()
         area = self.area()
         if area is None or not self.quiere_verse:
             self._soltar_todo()
             self.hide()
             return
         self._limitar_corrido(area)
-        marco = self._marco(area, self.ajustes.esquina)
+        marco = self._marco(area, self._a.esquina)
         if self._toma and self._toma["que"] == "mover":
             self.resize(marco.size())
         else:
@@ -114,7 +160,7 @@ class Ventana(QWidget):
     def _limitar_corrido(self, area: Area):
         _, _, alto = self._medidas(area)
         vista = alto - self._fijo()
-        self._corrido = medidas.limitar(self._corrido, 0, dibujo.alto_lista(self.foto, self.ajustes.minimizada) - vista)
+        self._corrido = medidas.limitar(self._corrido, 0, dibujo.alto_lista(self.foto, self._a.minimizada) - vista)
 
     # Lo que cambia
 
@@ -129,17 +175,33 @@ class Ventana(QWidget):
         self.quiere_verse = not self.quiere_verse
         self.acomodar()
 
-    def original(self):
-        normal = Ajustes()
-        self.ajustes.tamano, self.ajustes.ancho, self.ajustes.alto = normal.tamano, normal.ancho, normal.alto
+    def cambiar(self, **ajustes):
+        for nombre, valor in ajustes.items():
+            setattr(self.ajustes, nombre, valor)
         self.ajustes.guardar()
         self.acomodar()
+
+    def original(self):
+        self._poner(tamano=Ajustes.encima_tamano if self.sobre_el_juego else Ajustes.tamano, ancho=Ajustes.ancho, alto=Ajustes.alto)
+        self.ajustes.guardar()
+        self.acomodar()
+
+    def esquina(self) -> str:
+        return self._a.esquina
+
+    def mover_a(self, esquina: str):
+        self._poner(esquina=esquina)
+        self.ajustes.guardar()
+        self.acomodar(deslizar=True)
 
     def _pulsar(self, boton: str):
         if boton == "cerrar":
             self.hide()  # enseguida: terminar las búsquedas puede tomar unos segundos
             return self.salir.emit()
-        self.ajustes.minimizada = not self.ajustes.minimizada
+        if boton == "menu":
+            lugar, tamano = dibujo.botones(self._a.ancho)["menu"], self._medidas(self.area())[0]
+            return self.pidio_menu.emit(self.mapToGlobal(QPoint(round(AIRE + lugar.left() * tamano), round(AIRE + (lugar.bottom() + 4) * tamano))))
+        self._poner(minimizada=not self._a.minimizada)
         self._corrido = 0
         self.ajustes.guardar()
         self.acomodar()
@@ -147,6 +209,9 @@ class Ventana(QWidget):
     def _marcar_copiados(self, nicks: tuple[str, ...]):
         self._copiados = nicks
         self.update()
+
+    def copiar_peores(self):
+        self._copiar([j for j in self.foto.rivales if j.stats][:PEORES])
 
     def _copiar(self, jugadores: list[Jugador]):
         """Deja sus stats listas para pegarlas en el chat."""
@@ -159,8 +224,8 @@ class Ventana(QWidget):
 
     def _vista(self, area: Area) -> dibujo.Vista:
         _, ancho, alto = self._medidas(area)
-        a = self.ajustes
-        return dibujo.Vista(self.foto, ancho, alto, a.minimizada, self._corrido, self._encima, self._sobre, self._copiados, a.opacidad, a.fkdr_alto, a.fkdr_medio)
+        a = self._a
+        return dibujo.Vista(self.foto, ancho, alto, a.minimizada, self._corrido, self._encima, self._sobre, self._copiados, a.opacidad, a.fkdr_alto, a.fkdr_medio, not self.atraviesa)
 
     def paintEvent(self, _):
         area = self.area()
@@ -187,7 +252,7 @@ class Ventana(QWidget):
         p.drawPolyline([QPoint(x + dx, y), QPoint(x, y), QPoint(x, y + dy)])
 
     def _pegada(self) -> tuple[bool, bool]:
-        return self.ajustes.esquina.startswith("arriba"), self.ajustes.esquina.endswith("izquierda")
+        return self._a.esquina.startswith("arriba"), self._a.esquina.endswith("izquierda")
 
     # Mouse
 
@@ -210,7 +275,7 @@ class Ventana(QWidget):
                 return nombre
         if al_lado:
             return "ancho"
-        if al_alto and self.foto.en_sala and not self.ajustes.minimizada:
+        if al_alto and self.foto.en_sala and not self._a.minimizada:
             return "alto"
         return "mover"
 
@@ -228,7 +293,7 @@ class Ventana(QWidget):
     def mousePressEvent(self, e):
         area = self.area()
         if e.button() == Qt.MouseButton.RightButton and not self._toma:
-            return self._copiar([j for j in self.foto.rivales if j.stats][:PEORES])
+            return self.copiar_peores()
         if e.button() != Qt.MouseButton.LeftButton or area is None:
             return
         self._animacion.stop()
@@ -249,23 +314,22 @@ class Ventana(QWidget):
         if not t["movio"] and d.manhattanLength() < UMBRAL:
             return
         area = self.area()
-        if area is None or t["que"] in ("cerrar", "minimizar"):
+        if area is None or t["que"] in BOTONES:
             return
         t["movio"] = True
         if t["que"] == "mover":
             return self._mover(area, t, d)
         arriba, izquierda = self._pegada()
         dx, dy = d.x() if izquierda else -d.x(), d.y() if arriba else -d.y()
-        a = self.ajustes
         if t["que"] == "ancho":
-            a.ancho = medidas.ancho_valido(t["ancho"] + dx / t["tamano"], t["tamano"], area)
+            self._poner(ancho=medidas.ancho_valido(t["ancho"] + dx / t["tamano"], t["tamano"], area))
         elif t["que"] == "alto":
             completo = self._fijo() + dibujo.alto_lista(self.foto, False)
             pedido = t["alto"] + dy / t["tamano"]
-            a.alto = 0 if pedido >= completo else max(pedido, self._fijo() + medidas.FILAS_MINIMAS)
+            self._poner(alto=0 if pedido >= completo else max(pedido, self._fijo() + medidas.FILAS_MINIMAS))
         else:
             w, h = t["ancho"] * t["tamano"], t["alto"] * t["tamano"]
-            a.tamano = medidas.tamano_valido(t["tamano"] * (1 + (dx * w + dy * h) / (w * w + h * h)), a.ancho, self._fijo(), area)
+            self._poner(tamano=medidas.tamano_valido(t["tamano"] * (1 + (dx * w + dy * h) / (w * w + h * h)), self._a.ancho, self._fijo(), area))
         self.acomodar()
 
     def _mover(self, area: Area, t: dict, d):
@@ -287,13 +351,13 @@ class Ventana(QWidget):
         t = self._toma
         self._soltar_todo()
         if not t["movio"]:
-            if t["que"] in ("cerrar", "minimizar") and self._zona(e.position()) == t["que"]:
+            if t["que"] in BOTONES and self._zona(e.position()) == t["que"]:
                 self._pulsar(t["que"])
             elif t["que"] == "mover":
                 self._copiar([j for j in (t["jugador"],) if j and j.stats])
             return
         if t["que"] == "mover":
-            self.ajustes.esquina = t["esquina"]
+            self._poner(esquina=t["esquina"])
         self.ajustes.guardar()
         self.acomodar(deslizar=t["que"] == "mover")
 
@@ -307,7 +371,7 @@ class Ventana(QWidget):
 
     def wheelEvent(self, e):
         area = self.area()
-        if area and not self.ajustes.minimizada:
+        if area and not self._a.minimizada:
             self._corrido -= e.angleDelta().y() / 120 * dibujo.FILA
             self._limitar_corrido(area)
             self.update()

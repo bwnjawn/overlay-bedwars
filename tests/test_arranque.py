@@ -29,6 +29,8 @@ def abrir(monkeypatch, tmp_path):
     monkeypatch.setattr(principal, "crear_proveedor", lambda: hechos.append("web") or Inventado(0))
     monkeypatch.setattr(principal.QMessageBox, "information", lambda *a: hechos.append("aviso"))
     monkeypatch.setattr(principal.QApplication, "exec", lambda *a: 0)
+    monkeypatch.setattr(principal.QMessageBox, "question", lambda *a: principal.QMessageBox.StandardButton.No)
+    monkeypatch.setattr(principal.Tecla, "tomar", lambda self: None)  # no le quita teclas a este PC
     monkeypatch.setattr(Ajustes, "leer", classmethod(lambda cls: cls(tecla="")))
     monkeypatch.setattr(Ajustes, "guardar", lambda self: None)
     monkeypatch.setattr(Motor, "empezar", lambda self, leer_registro=True: hechos.append(("empezar", leer_registro)))
